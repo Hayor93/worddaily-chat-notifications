@@ -1,0 +1,19 @@
+name: worddaily_chat_notifications
+description: Account-scoped Android conversation notifications for the existing WordDaily FCM dispatcher.
+version: 0.2.0
+publish_to: none
+environment:
+  sdk: '>=3.6.0 <4.0.0'
+  flutter: '>=3.24.0'
+dependencies:
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.worddaily.chatnotifications
+        pluginClass: WordDailyChatNotificationsPlugin
