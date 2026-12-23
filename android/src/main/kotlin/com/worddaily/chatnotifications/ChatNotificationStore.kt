@@ -32,7 +32,7 @@ internal class ChatNotificationStore(context:Context):SQLiteOpenHelper(context,"
         try{
             if(through!=null){
                 writableDatabase.execSQL("INSERT OR IGNORE INTO room_state(room,account) VALUES(?,?)",arrayOf(key,account))
-                writableDatabase.execSQL("UPDATE room_state SET read_at=MAX(read_at,?) WHERE room=?",arrayOf(through,key))
+                writableDatabase.execSQL("UPDATE room_state SET read_at=MAX(read_at,?) WHERE room=?",arrayOf<Any>(through,key))
                 writableDatabase.delete("events","room=? AND sent_at<=?",arrayOf(key,through.toString()))
             }else writableDatabase.delete("events","room=?",arrayOf(key))
             writableDatabase.setTransactionSuccessful()
@@ -40,7 +40,7 @@ internal class ChatNotificationStore(context:Context):SQLiteOpenHelper(context,"
     }
     fun mute(uid:String,room:String,value:Boolean){
         val key=ChatEvent.digest("$uid\u0000$room");writableDatabase.execSQL("INSERT OR IGNORE INTO room_state(room,account) VALUES(?,?)",arrayOf(key,ChatEvent.digest(uid)))
-        writableDatabase.execSQL("UPDATE room_state SET muted=? WHERE room=?",arrayOf(if(value)1 else 0,key))
+        writableDatabase.execSQL("UPDATE room_state SET muted=? WHERE room=?",arrayOf<Any>(if(value)1 else 0,key))
         if(value)clearRoom(uid,room)
     }
     fun scrub(account:String){events(account).forEach{e->writableDatabase.update("events",ContentValues().apply{put("payload",e.privateCopy(false).toJson().toString())},"event_key=?",arrayOf(e.eventKey))}}
