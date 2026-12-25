@@ -9,10 +9,11 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
+import androidx.core.graphics.drawable.IconCompat
 import org.json.JSONObject
 
 /** Invoked by the existing Flutter FCM dispatcher. Never receives FCM itself. */
-internal class ChatNotificationCoordinator private constructor(private val context:Context) {
+internal class ChatNotificationCoordinator internal constructor(private val context:Context, private val images:NotificationImageLoader = NotificationImageLoader()) {
     private val prefs=context.getSharedPreferences("worddaily_chat_notifications_v1",Context.MODE_PRIVATE)
     private val store=ChatNotificationStore(context)
     private val manager=NotificationManagerCompat.from(context)
@@ -25,6 +26,7 @@ internal class ChatNotificationCoordinator private constructor(private val conte
     init { if(Build.VERSION.SDK_INT>=26) manager.createNotificationChannel(NotificationChannel(CHANNEL,"Chat messages",NotificationManager.IMPORTANCE_HIGH).apply { description="Personal and study-group messages"; lockscreenVisibility=android.app.Notification.VISIBILITY_PRIVATE }) }
     @Synchronized fun account(owner:String?,allow:Boolean=true,allowPreviews:Boolean=true,muteSounds:Boolean=false) {
         val old=uid
+        if(old!=owner || !allow || !allowPreviews)images.clear()
         if(old!=owner){if(old!=null){cancelAccount(old);store.purge(ChatEvent.digest(old))};prefs.edit().remove("pendingTap").commit();visibleRoom=null}
         prefs.edit().putString("uid",owner).putBoolean("enabled",allow).putBoolean("previews",allowPreviews).putBoolean("silent",muteSounds).commit()
         if(owner==null)return
@@ -43,7 +45,7 @@ internal class ChatNotificationCoordinator private constructor(private val conte
         if(!enabled)return "disabled"
         if(resumed && visibleRoom==event.room){clear(event.uid,event.room,event.sentAt);return "visible"}
         if(!manager.areNotificationsEnabled())return "permission_denied"
-        if(!event.previews)store.scrub(event.accountKey)
+        if(!event.previews){images.clear();store.scrub(event.accountKey)}
         store.insert(event.privateCopy(previews))
         // Bound visible conversations; retain dedup tombstones for the FCM TTL window.
         val rooms=store.rooms(event.accountKey)
@@ -79,16 +81,28 @@ internal class ChatNotificationCoordinator private constructor(private val conte
         return PendingIntent.getActivity(context,0,launch,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
     private fun delete(event:ChatEvent):PendingIntent = PendingIntent.getBroadcast(context,0,Intent(context,ChatNotificationDismissReceiver::class.java).apply{action=DISMISS+event.roomKey;putExtra("uid",event.uid);putExtra("room",event.room)},PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    private fun renderAll(alert:String?) {
+    private fun renderAll(alert:String?,imagesOnly:Boolean=false) {
         val owner=uid?:return
         if(!enabled||!manager.areNotificationsEnabled())return
         val account=ChatEvent.digest(owner);val rooms=store.rooms(account);val group=PREFIX+account
         for((_,history) in rooms){
             val latest=history.last();val show=previews && latest.previews
+            // A late image is never allowed to create/revive a notification.
+            if(imagesOnly && manager.activeNotifications.none{it.tag==tag(owner,latest.room)&&it.id==0})continue
+            val imageUrls=linkedSetOf<String>()
             val title=if(show)latest.title?:latest.senderName?:"Messages"else "WordDaily"
             val style=NotificationCompat.MessagingStyle(Person.Builder().setName("You").setKey(account).build()).setGroupConversation(latest.chatType=="group")
             if(latest.chatType=="group")style.setConversationTitle(title)
-            for(original in history){val e=original.privateCopy(show);val text=if(e.previews)e.label()else "New message";val sender=Person.Builder().setKey(ChatEvent.digest(e.sender)).setName(if(e.previews)e.senderName?:"Message"else "Message").build();style.addMessage(text,e.sentAt,sender)}
+            for(original in history){
+                val e=original.privateCopy(show)
+                val sender=Person.Builder().setKey(ChatEvent.digest(e.sender))
+                    .setName(if(e.previews)e.senderName?:"Message"else "Message")
+                if(e.previews)e.senderAvatarUrl?.let{url->
+                    images.get(owner,url)?.let{sender.setIcon(IconCompat.createWithBitmap(it))}
+                    imageUrls.add(url)
+                }
+                style.addMessage(if(e.previews)e.label()else "New message",e.sentAt,sender.build())
+            }
             val public=NotificationCompat.Builder(context,CHANNEL).setSmallIcon(R.drawable.ic_worddaily_chat_notification).setContentTitle("WordDaily").setContentText("New messages").build()
             val builder=NotificationCompat.Builder(context,CHANNEL).setSmallIcon(R.drawable.ic_worddaily_chat_notification)
                 .setContentTitle(title).setContentText(if(show)latest.label()else "New message").setStyle(style)
@@ -96,10 +110,18 @@ internal class ChatNotificationCoordinator private constructor(private val conte
                 .setGroup(group).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN).setAutoCancel(false)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public).setDeleteIntent(delete(latest))
                 .setOnlyAlertOnce(alert==null).setSilent(silent||alert!=latest.eventKey)
+            if(show){
+                val url=if(latest.chatType=="group")latest.conversationAvatarUrl else latest.senderAvatarUrl
+                url?.let{imageUrls.add(it);images.get(owner,it)?.let{bitmap->builder.setLargeIcon(bitmap)}}
+            }
             tap(latest)?.let{builder.setContentIntent(it)}
             runCatching{manager.notify(tag(owner,latest.room),0,builder.build())}
+            if(show)for(url in imageUrls)images.request(owner,url){
+                synchronized(this){if(uid==owner && enabled && previews)renderAll(null,true)}
+            }
         }
         if(rooms.size<2){manager.cancel(summary(owner),0);return}
+        if(imagesOnly && manager.activeNotifications.none{it.tag==summary(owner)&&it.id==0})return
         val builder=NotificationCompat.Builder(context,CHANNEL).setSmallIcon(R.drawable.ic_worddaily_chat_notification)
             .setContentTitle("WordDaily").setContentText("New messages in ${rooms.size} conversations")
             .setGroup(group).setGroupSummary(true).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
@@ -111,6 +133,7 @@ internal class ChatNotificationCoordinator private constructor(private val conte
         // Restrict cancellation by our own tags; CallKit's IDs/channels are never touched.
         manager.activeNotifications.filter { it.tag?.startsWith(prefix)==true }.forEach{manager.cancel(it.tag,it.id)}
     }
+    internal fun close(){images.close();store.close()}
     companion object {
         const val CHANNEL="worddaily_chat_messages_v1"
         const val PREFIX="wd.chat.v1."
@@ -121,6 +144,6 @@ internal class ChatNotificationCoordinator private constructor(private val conte
         fun summary(uid:String)=PREFIX+ChatEvent.digest(uid)+".summary"
         @Volatile private var instance:ChatNotificationCoordinator?=null
         fun get(context:Context):ChatNotificationCoordinator=instance?:synchronized(this){instance?:ChatNotificationCoordinator(context.applicationContext).also{instance=it}}
-        internal fun resetForTest(){instance?.store?.close();instance=null}
+        internal fun resetForTest(){instance?.close();instance=null}
     }
 }

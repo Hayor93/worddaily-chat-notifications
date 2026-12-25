@@ -9,20 +9,21 @@ data class ChatEvent(
     val sender: String, val sentAt: Long, val kind: String,
     val title: String?, val senderName: String?, val preview: String?,
     val previews: Boolean, val muted: Boolean,
+    val senderAvatarUrl: String? = null, val conversationAvatarUrl: String? = null,
 ) {
     val accountKey get() = digest(uid)
     val roomKey get() = digest("$uid\u0000$room")
     val eventKey get() = digest("$uid\u0000$room\u0000$message")
-    fun privateCopy(allowed: Boolean) = if (allowed && previews) this else copy(title=null, senderName=null, preview=null, previews=false)
+    fun privateCopy(allowed: Boolean) = if (allowed && previews) this else copy(title=null, senderName=null, preview=null, previews=false, senderAvatarUrl=null, conversationAvatarUrl=null)
     fun label(): String = when(kind) {
-        "image" -> "Photo"; "video" -> "Video"; "audio" -> "Audio message"
-        "attachment", "file", "pdf" -> "Attachment"; "verse" -> "Bible verse"
+        "image" -> "📷 Photo"; "video" -> "🎬 Video"; "audio" -> "🎤 Audio message"
+        "attachment", "file" -> "📎 File"; "pdf" -> "📄 PDF"; "verse" -> "📖 Bible verse"
         else -> preview?.takeIf { it.isNotBlank() } ?: "New message"
     }
     fun toJson() = JSONObject().put("recipientUid",uid).put("roomId",room).put("messageId",message)
         .put("chatType",chatType).put("senderId",sender).put("sentAtMs",sentAt.toString())
         .put("messageType",kind).put("conversationTitle",title).put("senderDisplayName",senderName)
-        .put("previewText",preview).put("previewsEnabled",previews.toString()).put("muted",muted.toString())
+        .put("previewText",preview).put("senderAvatarUrl",senderAvatarUrl).put("conversationAvatarUrl",conversationAvatarUrl).put("previewsEnabled",previews.toString()).put("muted",muted.toString())
         .put("type","chat_message").put("notificationVersion","1")
     companion object {
         fun digest(value: String) = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
@@ -39,7 +40,9 @@ data class ChatEvent(
             return ChatEvent(uid,room,message,type,sender,at,kind,
                 if(previews)display("conversationTitle",160) else null,
                 if(previews)display("senderDisplayName",100) else null,
-                if(previews)display("previewText",1000) else null,previews,data["muted"]=="true")
+                if(previews)display("previewText",1000) else null,previews,data["muted"]=="true",
+                if(previews)NotificationImageLoader.validUrl(data["senderAvatarUrl"]) else null,
+                if(previews)NotificationImageLoader.validUrl(data["conversationAvatarUrl"]) else null)
         }
         fun restore(json:String): ChatEvent? {
             val o=JSONObject(json);return parse(o.keys().asSequence().associateWith { o.optString(it,"") },System.currentTimeMillis())
