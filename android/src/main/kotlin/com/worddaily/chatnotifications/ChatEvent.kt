@@ -37,12 +37,19 @@ data class ChatEvent(
             val kind=data["messageType"]?.takeIf { it in setOf("text","image","video","audio","attachment","file","pdf","verse") }?:return null
             fun display(key:String,max:Int)=data[key]?.filter { !it.isISOControl() || it=='\n' }?.trim()?.take(max)?.takeIf { it.isNotEmpty() }
             val previews=data["previewsEnabled"]=="true"
+            fun image(key:String):String? {
+                if(!previews)return null
+                val value=data[key]
+                val valid=NotificationImageLoader.validUrl(value)
+                if(!value.isNullOrBlank() && valid==null)NotificationImageDiagnostics.record(NotificationImageDiagnostics.Stage.URL_REJECTED)
+                return valid
+            }
             return ChatEvent(uid,room,message,type,sender,at,kind,
                 if(previews)display("conversationTitle",160) else null,
                 if(previews)display("senderDisplayName",100) else null,
                 if(previews)display("previewText",1000) else null,previews,data["muted"]=="true",
-                if(previews)NotificationImageLoader.validUrl(data["senderAvatarUrl"]) else null,
-                if(previews)NotificationImageLoader.validUrl(data["conversationAvatarUrl"]) else null)
+                image("senderAvatarUrl"),
+                image("conversationAvatarUrl"))
         }
         fun restore(json:String): ChatEvent? {
             val o=JSONObject(json);return parse(o.keys().asSequence().associateWith { o.optString(it,"") },System.currentTimeMillis())

@@ -45,3 +45,25 @@ These are readable inline Unicode symbols, not attachment image thumbnails. Priv
 See the release evidence for actual compilation/test results. Tests use Robolectric and fake HTTP/image work queues, not live credentials, actual FCM delivery or real-device acceptance. Device checks remain: light/dark panels, status-bar icon legibility, collapsed/expanded personal/group avatars, offline fallbacks, read/dismiss races, account switching, preview OFF and existing calls.
 
 Pin this repository's reviewed commit in FlutterFlow at the existing Git URL; the package remains at the repository root. GitHub package publication does not update FlutterFlow Main or deploy Oracle. Existing messages already stored without avatar URLs cannot reconstruct those URLs; test fresh messages after all required updates.
+
+## Owner-logo correction and image diagnostics
+
+The small icon now follows the owner's supplied interlocking WD silhouette (long
+upper bar, sloping W and curved D), rather than the earlier generic geometric
+approximation. It stays white/transparent; Android/OEM tint is expected.
+
+`adb logcat -s WDChatImage:I` reports once-per-stage enum codes only. It never
+prints URLs, download signatures, IDs, tokens, names or message contents:
+
+- `missing_sender_metadata` / `missing_group_metadata`: no usable URL reached the renderer.
+- `url_rejected`: a supplied URL failed the existing trusted-host/HTTPS policy.
+- `http_redirect`: the image endpoint redirects; redirects remain blocked.
+- `http_denied` / `http_missing` / `http_failure`: download HTTP failure category.
+- `content_rejected` / `decode_failure` / `download_failed`: content/transport failure.
+- `image_ready`: bytes decoded successfully; an active notification can refresh silently.
+
+A missing metadata code is not proof of backend omission alone: combine it with
+`url_rejected` and sanitized live payload-field presence. Supplying a stable URL
+that returns a redirect/JSON is not enough; the backend must provide a reviewed,
+allowed URL serving image bytes directly. Do not add JWTs to image requests or
+open arbitrary redirect hosts. Test fresh notifications after an update.

@@ -39,7 +39,7 @@ internal class NotificationImageLoader(
     private fun key(owner: String, url: String) = ChatEvent.digest("$owner\u0000$url")
     fun get(owner: String, url: String?): Bitmap? = url?.let { cache.get(key(owner, it)) }
     fun request(owner: String, url: String, ready: () -> Unit) {
-        if (validUrl(url) == null) return
+        if (validUrl(url) == null) { NotificationImageDiagnostics.record(NotificationImageDiagnostics.Stage.URL_REJECTED); return }
         val id = key(owner, url)
         val version = epoch.get()
         synchronized(lock) {
@@ -55,7 +55,7 @@ internal class NotificationImageLoader(
                         synchronized(lock) { if (bitmap != null && current()) cache.put(id, bitmap) }
                         if (bitmap != null && current()) dispatch { if (epoch.get() == version) ready() }
                     }
-                } catch (_: Exception) { /* Keep the already displayed initials. */ }
+                } catch (_: Exception) { NotificationImageDiagnostics.record(NotificationImageDiagnostics.Stage.DOWNLOAD_FAILED) }
                 finally { synchronized(lock) { if (pending[id] == version) pending.remove(id) } }
             }
         } catch (_: RejectedExecutionException) {
@@ -91,9 +91,18 @@ internal class NotificationImageLoader(
                 connection.connectTimeout = 4000
                 connection.readTimeout = 4000
                 connection.setRequestProperty("Accept", "image/png,image/jpeg,image/webp")
-                if (connection.responseCode != 200 || !current()) return null
+                val status=connection.responseCode
+                if(!current())return null
+                if(status!=200){
+                    NotificationImageDiagnostics.record(when(status){
+                        in 300..399->NotificationImageDiagnostics.Stage.HTTP_REDIRECT
+                        401,403->NotificationImageDiagnostics.Stage.HTTP_DENIED
+                        404->NotificationImageDiagnostics.Stage.HTTP_MISSING
+                        else->NotificationImageDiagnostics.Stage.HTTP_FAILURE
+                    });return null
+                }
                 val type = connection.contentType?.substringBefore(';')?.trim()?.lowercase()
-                if (type !in setOf("image/png", "image/jpeg", "image/webp") || connection.contentLength > MAX_BYTES) return null
+                if (type !in setOf("image/png", "image/jpeg", "image/webp") || connection.contentLength > MAX_BYTES) { NotificationImageDiagnostics.record(NotificationImageDiagnostics.Stage.CONTENT_REJECTED); return null }
                 val deadline = SystemClock.elapsedRealtime() + 8000
                 val bytes = connection.inputStream.use { input ->
                     val output = ByteArrayOutputStream()
@@ -108,7 +117,9 @@ internal class NotificationImageLoader(
                     output.toByteArray()
                 }
                 if (!current()) return null
-                return decode(bytes)
+                val decoded=decode(bytes)
+                NotificationImageDiagnostics.record(if(decoded==null)NotificationImageDiagnostics.Stage.DECODE_FAILURE else NotificationImageDiagnostics.Stage.IMAGE_READY)
+                return decoded
             } finally { connection.disconnect() }
         }
         internal fun decode(bytes: ByteArray): Bitmap? {

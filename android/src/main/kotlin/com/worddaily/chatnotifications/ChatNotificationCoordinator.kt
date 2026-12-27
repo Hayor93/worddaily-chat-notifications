@@ -111,6 +111,8 @@ internal class ChatNotificationCoordinator internal constructor(private val cont
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public).setDeleteIntent(delete(latest))
                 .setOnlyAlertOnce(alert==null).setSilent(silent||alert!=latest.eventKey)
             if(show){
+                if(history.any{it.senderAvatarUrl==null})NotificationImageDiagnostics.record(NotificationImageDiagnostics.Stage.MISSING_SENDER_METADATA)
+                if(latest.chatType=="group" && latest.conversationAvatarUrl==null)NotificationImageDiagnostics.record(NotificationImageDiagnostics.Stage.MISSING_GROUP_METADATA)
                 val url=if(latest.chatType=="group")latest.conversationAvatarUrl else latest.senderAvatarUrl
                 url?.let{imageUrls.add(it);images.get(owner,it)?.let{bitmap->builder.setLargeIcon(bitmap)}}
             }

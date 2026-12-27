@@ -1,6 +1,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <!-- Monochrome WD mark: transparent background; Android supplies its tint. -->
-    <path android:fillColor="#FFFFFFFF" android:pathData="M3,3H13C19,3 23,7 23,12C23,18 19,21 13,21H11L12.5,18H13C17,18 20,15.5 20,12C20,8.4 17,6 13,6H3.5Z"/>
-    <path android:fillColor="#FFFFFFFF" android:pathData="M2,8H5L6.2,17L10.2,9H13L14,15L18,8H21L14,21H11.5L10.6,14.5L7.3,21H4.2Z"/>
+    android:width="24dp" android:height="24dp" android:viewportWidth="1024" android:viewportHeight="1024">
+    <!-- Owner's interlocking WD mark, traced as a notification-safe silhouette.
+         Preserve the top bar, curved D and sloping W; no circle or background.
+         Android supplies the system tint; this is not a coloured launcher icon. -->
+    <group android:translateY="119">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M2,3 L610,3 C849,-15 1017,116 1023,348 C1037,607 875,785 601,785 L283,785 C271,782 276,765 290,745 L324,705 C465,679 689,710 782,599 C896,465 863,260 755,184 C686,131 591,144 496,143 L21,140 C11,139 9,136 7,126 Z"/>
+        <path android:fillColor="#FFFFFFFF" android:pathData="M19,178 L156,178 C189,178 199,197 202,229 L222,473 L341,276 C357,248 383,239 414,240 L449,241 C477,242 488,254 494,282 L526,465 L660,235 C684,193 710,192 741,211 C782,239 793,283 773,323 L571,650 C551,680 513,676 477,677 C455,679 441,667 436,647 L373,520 L220,759 C190,805 135,783 102,757 C82,743 77,725 74,693 Z"/>
+    </group>
 </vector>
