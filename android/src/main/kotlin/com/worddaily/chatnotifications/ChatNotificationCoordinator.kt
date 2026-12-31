@@ -116,6 +116,12 @@ internal class ChatNotificationCoordinator internal constructor(private val cont
                 val url=if(latest.chatType=="group")latest.conversationAvatarUrl else latest.senderAvatarUrl
                 url?.let{imageUrls.add(it);images.get(owner,it)?.let{bitmap->builder.setLargeIcon(bitmap)}}
             }
+            if(show){
+                val image: (String?) -> android.graphics.Bitmap? = { url -> images.get(owner,url) }
+                builder.setCustomContentView(NotificationPhotoViews.compact(context,latest,image))
+                    .setCustomHeadsUpContentView(NotificationPhotoViews.compact(context,latest,image))
+                    .setCustomBigContentView(NotificationPhotoViews.expanded(context,history.map{it.privateCopy(show)},image))
+            }
             tap(latest)?.let{builder.setContentIntent(it)}
             runCatching{manager.notify(tag(owner,latest.room),0,builder.build())}
             if(show)for(url in imageUrls)images.request(owner,url){
