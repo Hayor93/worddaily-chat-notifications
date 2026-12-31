@@ -42,15 +42,16 @@ class NotificationPhotoViewsTest {
   engine=ChatNotificationCoordinator(context,images);engine.account("alice")
  }
  @After fun stop(){engine.close()}
- @Test fun collapsedGroupShowsGroupAndSenderWithoutExpanding(){
+ @Test fun collapsedGroupShowsOnlyGroupPhotoWithoutExpanding(){
   engine.receive(payload());flush();val n=child();val view=android.app.Notification.Builder.recoverBuilder(context,n).createContentView().apply(context,null)
-  assertEquals(Color.RED,color(view,R.id.wd_conversation_avatar));assertEquals(Color.BLUE,color(view,R.id.wd_sender_avatar))
-  assertEquals(View.VISIBLE,view.findViewById<ImageView>(R.id.wd_sender_avatar).visibility)
+  assertEquals(Color.RED,color(view,R.id.wd_conversation_avatar))
+  assertEquals(View.GONE,view.findViewById<ImageView>(R.id.wd_sender_avatar).visibility)
   assertEquals("Sender: Hello",view.findViewById<TextView>(R.id.wd_chat_body).text.toString())
  }
  @Test fun expandedGroupKeepsDistinctGroupHeaderAndSenderHistory(){
   engine.receive(payload());flush();val n=child();val view=n.bigContentView.apply(context,null)
   assertEquals(Color.RED,color(view,R.id.wd_conversation_avatar))
+  assertEquals(View.GONE,view.findViewById<ImageView>(R.id.wd_sender_avatar).visibility)
   val history=view.findViewById<android.widget.LinearLayout>(R.id.wd_message_history)
   assertEquals(1,history.childCount);assertEquals(Color.BLUE,color(history.getChildAt(0),R.id.wd_sender_avatar))
   assertNotNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n))
@@ -64,7 +65,7 @@ class NotificationPhotoViewsTest {
  }
  @Test fun missingGroupUrlNeverLabelsSenderPortraitAsGroup(){
   engine.receive(payload()-"conversationAvatarUrl");flush();val view=child().contentView.apply(context,null)
-  assertEquals(Color.BLUE,color(view,R.id.wd_sender_avatar))
+  assertEquals(View.GONE,view.findViewById<ImageView>(R.id.wd_sender_avatar).visibility)
   assertFalse(view.findViewById<ImageView>(R.id.wd_conversation_avatar).drawable is BitmapDrawable)
  }
  @Test fun serverPrivacyOffHasNoCustomImageOrTextViews(){

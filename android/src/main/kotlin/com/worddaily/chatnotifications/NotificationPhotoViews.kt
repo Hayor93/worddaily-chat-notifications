@@ -39,9 +39,9 @@ internal object NotificationPhotoViews {
         // image has a neutral app fallback and a separate sender thumbnail.
         val conversation = if (isGroup) event.conversationAvatarUrl else event.senderAvatarUrl
         setPhoto(views, R.id.wd_conversation_avatar, image(conversation))
-        val sender = if (isGroup) image(event.senderAvatarUrl) else null
-        views.setViewVisibility(R.id.wd_sender_avatar, if (sender != null) View.VISIBLE else View.GONE)
-        if (sender != null) views.setImageViewBitmap(R.id.wd_sender_avatar, sender)
+        // The header identifies the conversation only. Individual sender photos
+        // belong to expanded message rows, never the collapsed group line.
+        views.setViewVisibility(R.id.wd_sender_avatar, View.GONE)
     }
     private fun setPhoto(views: RemoteViews, id: Int, bitmap: Bitmap?) {
         if (bitmap != null) views.setImageViewBitmap(id, bitmap)
